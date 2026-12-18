@@ -308,6 +308,10 @@ public class AutoRampEngine {
         if (state == null) return;
         if (active && state.overridden) return; // a manual override stays off for the session
         state.active = active;
+        // Off must stick until the next sequence (advanceSequence clears it). Without this,
+        // the next status transition to running (Repeat then Play, or resume) re-activates
+        // the ramp while the JS switch still shows it off (AMPA-4262).
+        if (!active) state.overridden = true;
         if (active) {
             // Re-baseline override detection so the paused gap isn't read as a knob turn.
             state.lastObservedMso = -1;
