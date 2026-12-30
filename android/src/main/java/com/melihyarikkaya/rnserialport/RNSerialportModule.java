@@ -433,6 +433,13 @@ public class RNSerialportModule extends ReactContextBaseJavaModule implements Li
     return err;
   }
 
+  // These are messages to our own receiver. Without a package they also reach every other
+  // installed build of the app, whose connection state they would corrupt.
+  private void sendInternalBroadcast(Intent intent) {
+    intent.setPackage(mReactContext.getPackageName());
+    mReactContext.sendBroadcast(intent);
+  }
+
   private void setFilters() {
     IntentFilter filter = new IntentFilter();
     filter.addAction(ACTION_USB_PERMISSION_GRANTED);
@@ -446,7 +453,11 @@ public class RNSerialportModule extends ReactContextBaseJavaModule implements Li
     filter.addAction(ACTION_USB_DETACHED);
     
      if (android.os.Build.VERSION.SDK_INT >= 34) {
-        mReactContext.registerReceiver(mUsbReceiver, filter, Context.RECEIVER_EXPORTED);
+        // Not exported: another installed build of the app, including one without the
+        // package-scoped broadcasts below, must not reach this receiver. USB attach/detach
+        // are system broadcasts and the permission result comes from our own
+        // PendingIntent, so both are still delivered.
+        mReactContext.registerReceiver(mUsbReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
     } else {
         mReactContext.registerReceiver(mUsbReceiver, filter);
     }
@@ -1022,13 +1033,13 @@ public class RNSerialportModule extends ReactContextBaseJavaModule implements Li
         if(serialPort == null) {
           // No driver for given device
           Intent intent = new Intent(ACTION_USB_NOT_SUPPORTED);
-          mReactContext.sendBroadcast(intent);
+          sendInternalBroadcast(intent);
           return;
         }
 
         if(!serialPort.open()){
           Intent intent = new Intent(ACTION_USB_NOT_OPENED);
-          mReactContext.sendBroadcast(intent);
+          sendInternalBroadcast(intent);
           return;
         }
 
@@ -1073,10 +1084,10 @@ public class RNSerialportModule extends ReactContextBaseJavaModule implements Li
         serialPort.read(usbReadCallback);
 
         Intent intent = new Intent(ACTION_USB_READY);
-        mReactContext.sendBroadcast(intent);
+        sendInternalBroadcast(intent);
         intent = new Intent(ACTION_USB_CONNECT);
         intent.putExtra(EXTRA_USB_DEVICE_NAME, device.getDeviceName());
-        mReactContext.sendBroadcast(intent);
+        sendInternalBroadcast(intent);
       } catch (Exception error) {
         WritableMap map = createError(Definitions.ERROR_CONNECTION_FAILED, Definitions.ERROR_CONNECTION_FAILED_MESSAGE);
         map.putString("exceptionErrorMessage", error.getMessage());
@@ -1105,7 +1116,7 @@ public class RNSerialportModule extends ReactContextBaseJavaModule implements Li
   private void startConnection(UsbDevice device, boolean granted) {
     if(granted) {
       Intent intent = new Intent(ACTION_USB_PERMISSION_GRANTED);
-      mReactContext.sendBroadcast(intent);
+      sendInternalBroadcast(intent);
       UsbDeviceConnection connection = usbManager.openDevice(device);
       new ConnectionThread(device, connection).start();
     } else {
@@ -1115,7 +1126,7 @@ public class RNSerialportModule extends ReactContextBaseJavaModule implements Li
         connectingDevices.remove(device.getDeviceName());
       }
       Intent intent = new Intent(ACTION_USB_PERMISSION_NOT_GRANTED);
-      mReactContext.sendBroadcast(intent);
+      sendInternalBroadcast(intent);
     }
   }
 
@@ -1179,7 +1190,7 @@ public class RNSerialportModule extends ReactContextBaseJavaModule implements Li
 
     Intent intent = new Intent(ACTION_USB_DISCONNECTED);
     intent.putExtra(EXTRA_USB_DEVICE_NAME, deviceName);
-    mReactContext.sendBroadcast(intent);
+    sendInternalBroadcast(intent);
   }
 
   ///////////////////////////////////////////////Native Serial Queue /////////////////////////////////////////////////////////
